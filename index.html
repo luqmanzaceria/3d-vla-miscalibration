@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning 3D-VLAs with Noisy Miscalibrated Data</title>
+<meta name="description" content="Camera-adaptive 3D RoPE: a 3D vision-language-action policy that stays robust to camera miscalibration, and an analysis of where that robustness comes from. CMU MSCV Capstone, Fall 2026.">
+<meta property="og:title" content="Learning 3D-VLAs with Noisy Miscalibrated Data">
+<meta property="og:description" content="Past frames + δM make a 3D policy robust to camera miscalibration (74.2% vs. 38.8% at 60°/60 cm). The gain comes from the robot's state and the architecture.">
+<meta property="og:image" content="assets/img/results-main.png">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<a class="skip" href="#summary">Skip to content</a>
+
+<header class="nav" id="top">
+  <div class="nav-inner">
+    <a class="brand" href="#top">3D-VLA <span>Miscalibration</span></a>
+    <button class="nav-toggle" aria-label="Toggle menu" aria-expanded="false" aria-controls="nav-links"><span></span><span></span><span></span></button>
+    <nav id="nav-links" aria-label="Sections">
+      <a href="#summary">Summary</a>
+      <a href="#motivation">Motivation</a>
+      <a href="#method">Method</a>
+      <a href="#results">Results</a>
+      <a href="#analysis">Analysis</a>
+      <a href="#related">Related work</a>
+      <a href="#media">Media</a>
+      <a href="#team">Team</a>
+      <a href="#documents">Documents</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<!-- ============ HERO ============ -->
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Carnegie Mellon University · MSCV Capstone · Fall 2026</p>
+    <h1>Learning 3D-VLAs with Noisy Miscalibrated Data</h1>
+    <p class="authors">
+      <a href="#team">Harshil Bhatia</a><span class="sep">·</span><a href="#team">Luqman Zaceria</a>
+    </p>
+    <div class="buttons">
+      <a class="btn primary" href="assets/docs/poster.pdf">Poster (PDF)</a>
+      <!-- TODO: add links, then remove the `disabled` class -->
+      <a class="btn disabled" href="#" aria-disabled="true">Report <small>soon</small></a>
+      <a class="btn disabled" href="#" aria-disabled="true">Code <small>soon</small></a>
+      <a class="btn disabled" href="#" aria-disabled="true">Video <small>soon</small></a>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SUMMARY ============ -->
+<section id="summary" class="section">
+  <div class="wrap">
+    <div class="takeaway">
+      <span class="takeaway-label">Key takeaway</span>
+      <p>Past frames + <i>δM</i> make the 3D policy robust to camera miscalibration (<strong>74.2% vs. 38.8%</strong> success at 60°/60&nbsp;cm), but the gain comes from the <strong>robot's state and the architecture</strong>, not from correcting the cameras.</p>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b class="blue">74.2%</b><span>History + <i>δM</i> success at 60°/60&nbsp;cm error</span></div>
+      <div class="stat"><b class="orange">38.8%</b><span>Base policy at the same error</span></div>
+      <div class="stat"><b>+35.4</b><span>point gap at the largest miscalibration</span></div>
+      <div class="stat"><b>−7 / −37</b><span>points lost from calibrated to 60/60 (ours / Base)</span></div>
+    </div>
+
+    <div class="two-col">
+      <div>
+        <h2>Summary</h2>
+        <p>3D vision-language-action models (3D VLAs) give every image token a 3D position, so they depend on accurate camera calibration. Real robot data rarely has it: most datasets are 2D or carry noisy extrinsics, and live calibration on real robots is noisy too.</p>
+        <p>We ask whether a 3D policy can learn to account for miscalibration itself, from past frames, without ground-truth extrinsics. We introduce <strong>camera-adaptive 3D RoPE</strong>: a learned rotation <i>δM</i>, predicted from each camera's history, that modulates that camera's 3D rotary position encoding. It is trained with behaviour cloning only.</p>
+        <p>The policy becomes far more robust to miscalibration and to unseen camera placements. Our analysis then shows where the robustness comes from: <i>δM</i> barely responds to camera error, the history signal collapses into a global conditioning signal, and the policy leans on proprioception for most of the recovery.</p>
+      </div>
+      <figure class="fig">
+        <img src="assets/img/results-main.png" alt="Task success versus camera miscalibration. History + δM falls from 81.2% to 74.2%; Base falls from 75.5% to 38.8%." loading="lazy">
+        <figcaption>Task success as camera miscalibration grows from calibrated to 60° rotation / 60&nbsp;cm translation.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MOTIVATION ============ -->
+<section id="motivation" class="section alt">
+  <div class="wrap">
+    <p class="kicker">01</p>
+    <h2>Motivation</h2>
+    <div class="two-col">
+      <figure class="fig">
+        <img src="assets/img/2d-vs-3d.png" alt="Diagram comparing a 2D VLA, whose image tokens sit at pixel coordinates, with a 3D VLA, whose image tokens sit at 3D positions computed from depth and camera calibration." loading="lazy">
+        <figcaption><strong>2D vs. 3D VLAs.</strong> 3D VLAs give every image token a 3D position, so they depend on accurate camera calibration.</figcaption>
+      </figure>
+      <div>
+        <h3>3D datasets are noisy</h3>
+        <p>Most robot datasets are 2D (DROID, Open-X) or have noisy calibration, and live calibration on real robots is noisy too. Open issues on the DROID repository show that calibration errors are a live problem in real datasets:</p>
+        <ul class="issues">
+          <li>Wrong camera extrinsic! <span>#64</span></li>
+          <li>Request for Camera Intrinsics <span>#32</span></li>
+          <li>Extracting the 2D gripper position with camera extrinsics and intrinsics gives errors <span>#39</span></li>
+          <li>Issue with gripper pose position in relation to associated calibrated cameras <span>#10</span></li>
+        </ul>
+        <div class="question">
+          <strong>Question.</strong> Can a 3D policy learn to account for miscalibration itself, from past frames, without ground-truth extrinsics?
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ METHOD ============ -->
+<section id="method" class="section">
+  <div class="wrap">
+    <p class="kicker">02</p>
+    <h2>Method: camera-adaptive 3D RoPE</h2>
+    <p class="lede">Training uses behaviour cloning only. No ground-truth extrinsics are needed.</p>
+
+    <div class="two-col">
+      <figure class="fig">
+        <img src="assets/img/architecture.png" alt="Architecture diagram. Past frames from camera i produce a C-token through an implicit camera calibration module. The C-token passes through self-attention and an MLP to produce δM, which left-multiplies the 3D RoPE rotation applied to image tokens." loading="lazy">
+        <figcaption><strong>Architecture.</strong> <i>δM</i> is predicted from past frames and rotates only that camera's 3D RoPE.</figcaption>
+      </figure>
+      <div>
+        <h3>Background: rotary position encoding</h3>
+        <p>Adding position to features before attention leaves the model to decode it. RoPE instead <strong>rotates</strong> queries and keys by their position:</p>
+        <div class="math" data-tex="\tilde q_m = R(\theta_m)\,q_m, \qquad \tilde k_n = R(\theta_n)\,k_n"></div>
+        <p>Rotations compose, so the attention score depends only on the <strong>relative</strong> position:</p>
+        <div class="math" data-tex="\tilde q_m^{\top}\tilde k_n = q_m^{\top}R(\theta_m)^{\top}R(\theta_n)\,k_n = q_m^{\top}R(\theta_n-\theta_m)\,k_n"></div>
+        <p><span class="tex" data-tex="R"></span> is block-diagonal: each 2-D channel pair <span class="tex" data-tex="f"></span> turns by its own angle <span class="tex" data-tex="\theta_{f,m}"></span>. <strong>3D RoPE</strong> sets these angles from each token's <strong>3D location</strong>, not its pixel index.</p>
+      </div>
+    </div>
+
+    <div class="two-col reverse">
+      <div>
+        <h3>The correction <i>δM</i></h3>
+        <p><i>δM</i> must be a <strong>rotation</strong> and must modulate <strong>only the RoPE features</strong>. We build it from a norm-clipped skew-symmetric matrix:</p>
+        <div class="math" data-tex="A = a - a^{\top} \in \mathfrak{so}(k), \qquad A \leftarrow A\cdot\min\!\left(1,\; c/\lVert A\rVert_F\right)"></div>
+        <div class="math" data-tex="\delta M_t = \exp(A) \in \mathrm{SO}(k)"></div>
+        <p>The exponential of a skew-symmetric matrix is a rotation, so <i>δM</i> keeps <span class="tex" data-tex="\lVert q\rVert"></span>, <span class="tex" data-tex="\lVert k\rVert"></span> and the logit scale. Clipping <span class="tex" data-tex="\lVert A\rVert_F \le c"></span> keeps <i>δM</i> near the identity.</p>
+        <p>It is applied after RoPE, with the same <i>δM</i> on query and key:</p>
+        <div class="math" data-tex="s(m,n) = q_m^{\top}R(\theta_m)^{\top}\,\delta M_m^{\top}\,\delta M_n\,R(\theta_n)\,k_n"></div>
+        <p>An identical <i>δM</i> cancels, so only the relative <span class="tex" data-tex="\delta M_m^{\top}\delta M_n"></span> matters. For <span class="tex" data-tex="k=2"></span> this is a per-token phase shift:</p>
+        <div class="math" data-tex="k = 2:\qquad \theta_f \;\rightarrow\; \theta_f - \varphi_t"></div>
+      </div>
+      <figure class="fig">
+        <img src="assets/img/rope.png" alt="Two unit-circle sketches. Left: RoPE rotates q and k, with the angle between them equal to the difference of their position angles. Right: applying the same δM to both leaves that angle unchanged." loading="lazy">
+        <figcaption>RoPE rotates <i>q</i> and <i>k</i>; applying the same <i>δM</i> to both leaves their relative angle unchanged.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============ RESULTS ============ -->
+<section id="results" class="section alt">
+  <div class="wrap">
+    <p class="kicker">03</p>
+    <h2>Experiments and results</h2>
+
+    <div class="setup">
+      <div><h4>Data</h4><p>13 bimanual tasks, 6 lab setups, two external cameras.</p></div>
+      <div><h4>Train / test</h4><p>A fixed miscalibration error per lab in training; a “new” lab with a new error at test.</p></div>
+      <div><h4>Notation</h4><p>30/30 = 30° rotation, 30&nbsp;cm translation error.</p></div>
+      <div><h4>Actions</h4><p>Keypose (next waypoint; a planner moves the arm) unless stated.</p></div>
+      <div><h4>Models</h4><p><b class="orange">Base</b>: no history, no <i>δM</i>. <b class="blue">History + <i>δM</i></b>: mean-pooled history → <i>δM</i>.</p></div>
+    </div>
+
+    <div class="two-col">
+      <figure class="fig">
+        <img src="assets/img/results-main.png" alt="Line chart of task success against miscalibration level for History + δM and Base." loading="lazy">
+        <figcaption><strong>Robust to miscalibration.</strong> From calibrated to 60/60, History + <i>δM</i> drops 7 points; Base drops 37.</figcaption>
+      </figure>
+      <figure class="fig">
+        <img src="assets/img/results-unseen.png" alt="Bar chart of success at eleven held-out camera placements; History + δM is higher than Base at each one." loading="lazy">
+        <figcaption><strong>Unseen camera positions.</strong> History + <i>δM</i> beats Base at every held-out placement (el = elevation, az = azimuth, r = distance).</figcaption>
+      </figure>
+    </div>
+
+    <div class="table-card">
+      <div class="table-scroll">
+        <table>
+          <caption>History vs. <i>δM</i> (EMA), task success %</caption>
+          <thead><tr><th>Model</th><th class="num">Calibrated</th><th class="num">60/60</th></tr></thead>
+          <tbody>
+            <tr class="hl"><td>History + <i>δM</i></td><td class="num">81.2</td><td class="num">74.2</td></tr>
+            <tr><td>History, no <i>δM</i></td><td class="num">77.8</td><td class="num">71.5</td></tr>
+            <tr><td>Base</td><td class="num">75.5</td><td class="num">38.8</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">At 60/60, removing <i>δM</i> costs 2.7 points; removing history too (Base) costs 35.4.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ANALYSIS ============ -->
+<section id="analysis" class="section">
+  <div class="wrap">
+    <p class="kicker">04</p>
+    <h2>Why is the policy robust?</h2>
+
+    <div class="cards">
+      <article class="card">
+        <h3><span>a</span> Shuffled history tracks the original</h3>
+        <img src="assets/img/shuffled-history.png" alt="Line chart: success with shuffled history + δM overlaps History + δM at every miscalibration level, both well above Base." loading="lazy">
+        <p>Motion cues don't matter: shuffled history matches the original at every error level.</p>
+      </article>
+      <article class="card">
+        <h3><span>b</span> History gives a global conditioning signal</h3>
+        <img src="assets/img/delta-m-change.png" alt="Change in δM per layer for two cameras. History + δM stays near zero; layer-wise δM and shuffled history change slightly in the middle layers." loading="lazy">
+        <p><i>δM</i> barely changes under camera error: it acts as a global conditioning signal, not a per-camera correction.</p>
+      </article>
+      <article class="card">
+        <h3><span>c</span> Collapsed history shifts the policy to proprioception</h3>
+        <p>After ~50k steps the history signal <strong>collapses</strong>: the C-tokens give the same output for every sample in a task, with a <strong>very high magnitude</strong> that zeros out the attention and increases the policy's dependence on <strong>proprioception</strong>.</p>
+        <!-- TODO: figure slot for C-token collapse (norm over training steps, attention maps) -->
+        <div class="placeholder">Figure slot: C-token collapse</div>
+      </article>
+      <article class="card">
+        <h3><span>d</span> Proprioception drives the recovery</h3>
+        <img src="assets/img/proprio-recovery.png" alt="Bar chart of error recovered when patching in clean features: proprio features 79% and 45%, scene positions 18% and 51%, δM or adaLN term 0%, proprio plus positions 100%." loading="lazy">
+        <p>Copying in clean proprioception recovers up to 79% of position error; clean <i>δM</i> recovers 0%.</p>
+      </article>
+    </div>
+
+    <div class="table-card">
+      <div class="table-scroll">
+        <table>
+          <caption>Proprioception is required (task success %)</caption>
+          <thead><tr><th>Conditioning</th><th class="num">adaLN</th><th class="num">SA stream</th></tr></thead>
+          <tbody>
+            <tr><td>Proprio + images</td><td class="num">90%</td><td class="num">75%</td></tr>
+            <tr><td>Proprio embedding</td><td class="num">0%</td><td class="num">0%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">Replacing proprio + images with a proprio embedding drops success to 0%.</p>
+    </div>
+
+    <h3 class="sub">Conclusions</h3>
+    <ol class="conclusions">
+      <li>The robustness gain is real, but it comes from the <strong>inductive bias of the architecture</strong>.</li>
+      <li><i>δM</i> is <strong>not a per-camera correction</strong>: it barely changes under camera error, and the history module acts as a <strong>global conditioning signal</strong>.</li>
+      <li>The history signal <strong>collapses</strong> to a high-magnitude output that zeros out the attention, so the policy <strong>relies on proprioception</strong> for most of the recovery.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ RELATED WORK ============ -->
+<section id="related" class="section alt">
+  <div class="wrap narrow">
+    <p class="kicker">05</p>
+    <h2>Related work</h2>
+    <!-- TODO: replace this paragraph with the related-work text from the technical report -->
+    <p class="todo">Related-work discussion to be added from the technical report.</p>
+    <ol class="refs">
+      <li>Gkanatsios et al., <i>3D FlowMatch Actor</i>. <a href="https://arxiv.org/abs/2508.11002">arXiv:2508.11002</a></li>
+      <li>Jiang et al., <i>Do You Know Where Your Camera Is?</i> <a href="https://arxiv.org/abs/2510.02268">arXiv:2510.02268</a></li>
+      <li>Li et al., <i>From Fixed to Free Cameras (CamVLA)</i>. <a href="https://arxiv.org/abs/2607.05396">arXiv:2607.05396</a></li>
+      <li>Tian et al., <i>View-Invariant Policy Learning (VISTA)</i>. <a href="https://arxiv.org/abs/2409.03685">arXiv:2409.03685</a></li>
+      <li>Wang et al., <i>Efficient Camera Pose Augmentation (GenSplat)</i>. <a href="https://arxiv.org/abs/2603.29192">arXiv:2603.29192</a></li>
+      <li>Wang et al., <i>π³</i>. <a href="https://arxiv.org/abs/2507.13347">arXiv:2507.13347</a></li>
+      <li>Zhao et al., <i>Do You Need Proprioceptive States in Visuomotor Policies?</i> <a href="https://arxiv.org/abs/2509.18644">arXiv:2509.18644</a></li>
+      <li>Wang et al., <i>PALM</i>. <a href="https://arxiv.org/abs/2601.19514">arXiv:2601.19514</a></li>
+      <li>Kim et al., <i>Giving Robots a Hand</i>. <a href="https://arxiv.org/abs/2307.05959">arXiv:2307.05959</a></li>
+      <li>Wang et al., <i>VGGT</i>. CVPR 2025.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ MEDIA ============ -->
+<section id="media" class="section">
+  <div class="wrap">
+    <p class="kicker">06</p>
+    <h2>Media</h2>
+    <!-- TODO: videos. Replace a placeholder with:
+         <div class="video"><iframe src="https://www.youtube.com/embed/VIDEO_ID" title="..." allowfullscreen loading="lazy"></iframe></div> -->
+    <div class="media-grid">
+      <div class="placeholder video-ph">Video slot: project overview</div>
+      <div class="placeholder video-ph">Video slot: rollouts, calibrated vs. 60/60</div>
+      <div class="placeholder video-ph">Video slot: unseen camera placements</div>
+    </div>
+    <h3 class="sub">Figures</h3>
+    <div class="gallery">
+      <a href="assets/img/2d-vs-3d.png"><img src="assets/img/2d-vs-3d.png" alt="2D vs. 3D VLA diagram" loading="lazy"></a>
+      <a href="assets/img/architecture.png"><img src="assets/img/architecture.png" alt="Architecture diagram" loading="lazy"></a>
+      <a href="assets/img/results-main.png"><img src="assets/img/results-main.png" alt="Main results chart" loading="lazy"></a>
+      <a href="assets/img/results-unseen.png"><img src="assets/img/results-unseen.png" alt="Unseen camera positions chart" loading="lazy"></a>
+      <a href="assets/img/shuffled-history.png"><img src="assets/img/shuffled-history.png" alt="Shuffled history chart" loading="lazy"></a>
+      <a href="assets/img/proprio-recovery.png"><img src="assets/img/proprio-recovery.png" alt="Proprioception recovery chart" loading="lazy"></a>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TEAM ============ -->
+<section id="team" class="section alt">
+  <div class="wrap">
+    <p class="kicker">07</p>
+    <h2>Team</h2>
+    <!-- TODO: team name, photos (assets/img/team/*.jpg, square), bios: background, expertise, project responsibilities -->
+    <div class="team">
+      <article class="member">
+        <div class="avatar" aria-hidden="true">HB</div>
+        <div>
+          <h3>Harshil Bhatia</h3>
+          <p class="role">MS in Computer Vision, Carnegie Mellon University</p>
+          <p class="todo">Bio to be added: background, expertise, project responsibilities.</p>
+        </div>
+      </article>
+      <article class="member">
+        <div class="avatar" aria-hidden="true">LZ</div>
+        <div>
+          <h3>Luqman Zaceria</h3>
+          <p class="role">MS in Computer Vision, Carnegie Mellon University</p>
+          <p class="todo">Bio to be added: background, expertise, project responsibilities.</p>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DOCUMENTS ============ -->
+<section id="documents" class="section">
+  <div class="wrap">
+    <p class="kicker">08</p>
+    <h2>Documents</h2>
+    <div class="docs">
+      <a class="doc" href="assets/docs/poster.pdf">
+        <img src="assets/img/poster-preview.jpg" alt="Poster thumbnail" loading="lazy">
+        <div><h3>Poster</h3><p>36 × 48 in, Fall 2026</p><span class="tag">PDF</span></div>
+      </a>
+      <!-- TODO: drop PDFs in assets/docs/ and point these at them -->
+      <div class="doc pending"><div class="doc-ph"></div><div><h3>Final report</h3><p>MSCV capstone technical report</p><span class="tag">Coming soon</span></div></div>
+      <div class="doc pending"><div class="doc-ph"></div><div><h3>Final presentation</h3><p>Slides</p><span class="tag">Coming soon</span></div></div>
+      <div class="doc pending"><div class="doc-ph"></div><div><h3>Midterm presentation</h3><p>Slides</p><span class="tag">Coming soon</span></div></div>
+    </div>
+
+    <h3 class="sub">Cite</h3>
+    <div class="bibtex">
+      <button class="copy" type="button" data-copy="bib">Copy</button>
+<pre id="bib">@misc{bhatia2026noisy3dvla,
+  title  = {Learning 3D-VLAs with Noisy Miscalibrated Data},
+  author = {Bhatia, Harshil and Zaceria, Luqman},
+  year   = {2026},
+  note   = {MSCV Capstone, Carnegie Mellon University}
+}</pre>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <p>Harshil Bhatia · Luqman Zaceria · Carnegie Mellon University · MSCV Capstone (16-621 / 16-622), Fall 2026</p>
+    <a href="#top">Back to top ↑</a>
+  </div>
+</footer>
+
+<script defer src="assets/vendor/katex/katex.min.js"></script>
+<script defer src="assets/js/main.js"></script>
+</body>
+</html>
