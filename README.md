@@ -43,14 +43,14 @@ Search `index.html` for `TODO`. Sections with nothing in them yet are commented 
 - Videos section
 - Team: team name, photos (`assets/img/team/`), bios with background, expertise, responsibilities
 - Documents: final report, final and midterm presentations
-- References: related-work text from the report
+- Rollout clips and the original figure PNGs (the figures here are crops of the poster PDF)
 
 ## Capstone requirements checklist
 
 | Requirement (Project Website Guidelines, §III)   | Section                              | Status  |
 |--------------------------------------------------|--------------------------------------|---------|
 | Project summary with problem image               | Abstract, Motivation                 | done    |
-| Technical report: related work                   | References                           | refs only |
+| Technical report: related work                   | Related Work, References             | done    |
 | Technical report: methods and experiments        | Method, Experiments, Analysis        | done (poster level) |
 | Media: videos                                    | Videos (commented out)               | to do   |
 | Media: images                                    | figures throughout                   | done    |

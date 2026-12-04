@@ -38,6 +38,7 @@
     <a href="#method">Method</a>
     <a href="#experiments">Experiments</a>
     <a href="#analysis">Analysis</a>
+    <a href="#related">Related Work</a>
     <a href="#team">Team</a>
     <a href="#documents">Documents</a>
   </nav>
@@ -78,6 +79,12 @@
     <figcaption>Architecture. <i>δM</i> is predicted from past frames and rotates only that camera's 3D RoPE. Training uses behaviour cloning only; no ground-truth extrinsics are needed.</figcaption>
   </figure>
 
+  <h3>Base policy</h3>
+  <p>We build on 3D FlowMatch Actor [1]. RGB-D images from each camera are encoded by a 2D backbone and unprojected with the camera extrinsics into a world-frame point cloud, so every visual token carries a 3D position. The policy also takes a language instruction and the robot's proprioceptive state. A transformer head denoises the end-effector trajectory with rectified flow: at each denoising step the trajectory tokens cross-attend to language and to the scene, then share self-attention with the scene tokens. All of the scene attention uses 3D RoPE, which is where the extrinsics enter the model. The training loss is the usual flow-matching action loss on position, rotation and gripper openness.</p>
+
+  <h3>History module</h3>
+  <p>For each camera we keep a short window of past frames. Each frame is pooled to one token per camera per timestep, and a small attention stack mixes these tokens across cameras within a timestep and then causally across time within a camera. The output for the current frame is that camera's C-token. The module runs once per forward pass, not once per denoising step, because its inputs do not change during denoising.</p>
+
   <h3>Background: rotary position encoding</h3>
   <p>Adding position to features before attention leaves the model to decode it. RoPE instead rotates queries and keys by their position:</p>
   <div class="math" data-tex="\tilde q_m = R(\theta_m)\,q_m, \qquad \tilde k_n = R(\theta_n)\,k_n"></div>
@@ -90,7 +97,7 @@
   <div class="math" data-tex="A = a - a^{\top} \in \mathfrak{so}(k), \qquad A \leftarrow A\cdot\min\!\left(1,\; c/\lVert A\rVert_F\right), \qquad \delta M_t = \exp(A) \in \mathrm{SO}(k)"></div>
   <p>The exponential of a skew-symmetric matrix is a rotation, so <i>δM</i> preserves <span class="tex" data-tex="\lVert q\rVert"></span>, <span class="tex" data-tex="\lVert k\rVert"></span> and the logit scale. Clipping <span class="tex" data-tex="\lVert A\rVert_F \le c"></span> keeps <i>δM</i> near the identity. It is applied after RoPE, with the same <i>δM</i> on query and key:</p>
   <div class="math" data-tex="s(m,n) = q_m^{\top}R(\theta_m)^{\top}\,\delta M_m^{\top}\,\delta M_n\,R(\theta_n)\,k_n"></div>
-  <p>An identical <i>δM</i> cancels, so only the relative <span class="tex" data-tex="\delta M_m^{\top}\delta M_n"></span> matters. For <span class="tex" data-tex="k=2"></span> this is a per-token phase shift, <span class="tex" data-tex="\theta_f \rightarrow \theta_f - \varphi_t"></span>.</p>
+  <p>An identical <i>δM</i> cancels, so only the relative <span class="tex" data-tex="\delta M_m^{\top}\delta M_n"></span> matters. For <span class="tex" data-tex="k=2"></span> this is a per-token phase shift, <span class="tex" data-tex="\theta_f \rightarrow \theta_f - \varphi_t"></span>. Note that <i>δM</i> acts on the position-encoding basis. It is not an estimate of a physical camera extrinsic.</p>
   <figure>
     <img src="assets/img/rope.png" alt="Left: RoPE rotates q and k, and the angle between them is the difference of their position angles. Right: applying the same δM to both leaves that angle unchanged." style="max-width:520px">
     <figcaption>RoPE rotates <i>q</i> and <i>k</i> (left). Applying the same <i>δM</i> to both leaves their relative angle unchanged (right).</figcaption>
@@ -100,13 +107,14 @@
 <section id="experiments">
   <h2>Experiments</h2>
   <h3>Setup</h3>
-  <ul>
-    <li><b>Data:</b> 13 bimanual tasks, 6 lab setups, two external cameras.</li>
-    <li><b>Train / test:</b> each lab has a fixed miscalibration error during training. We test on a “new” lab with a new miscalibration error.</li>
-    <li><b>Notation:</b> 30/30 means a 30° rotation and 30&nbsp;cm translation error.</li>
-    <li><b>Actions:</b> keypose (the policy predicts the next waypoint and a planner moves the arm) unless stated.</li>
-    <li><b>Models:</b> <i>Base</i> has no history and no <i>δM</i>. <i>History + δM</i> mean-pools the history and predicts <i>δM</i> from it.</li>
-  </ul>
+  <p><b>Benchmark.</b> We use the 13 bimanual tasks of PerAct2 [15] in RLBench: push box, lift ball, dual push buttons, pick up plate, put item in drawer, put bottle in fridge, handover item, handover item (easy), pick up laptop, straighten rope, sweep to dustpan, lift tray, and take tray out of oven. We report mean success over all 13.</p>
+  <p><b>Cameras.</b> We simulate 6 lab setups. Each has two external cameras, placed differently from lab to lab, and a wrist camera on each arm.</p>
+  <p><b>Miscalibration.</b> We leave the RGB and depth images untouched and perturb only the extrinsics that are used to unproject depth into the point cloud, so the model receives a geometrically wrong 3D scene:</p>
+  <div class="math" data-tex="\hat T_{\text{cam}} = E_{\text{sampled}}\; E_{\text{lab}}\; T_{\text{cam}}"></div>
+  <p><span class="tex" data-tex="E_{\text{lab}}"></span> is a fixed error for each lab and <span class="tex" data-tex="E_{\text{sampled}}"></span> is an optional random perturbation. Only the external cameras are miscalibrated. The wrist cameras stay calibrated. We write an error level as rotation/translation, so 30/30 means 30° and 30&nbsp;cm.</p>
+  <p><b>Train and test.</b> During training each lab has its own fixed error. At test time the policy runs in a “new” lab with an error it has not seen.</p>
+  <p><b>Actions.</b> Keypose unless stated: the policy predicts the next waypoint and a motion planner moves the arms.</p>
+  <p><b>Models.</b> <i>Base</i> has no history and no <i>δM</i>. <i>History + δM</i> mean-pools the history and predicts <i>δM</i> from it.</p>
 
   <h3>Results</h3>
   <p>From calibrated cameras to 60/60, History + <i>δM</i> drops 7 points while Base drops 37 (figure at the top of the page). It also beats Base at every held-out camera placement:</p>
@@ -143,7 +151,7 @@
   <p><i>δM</i> barely changes under camera error. It acts as a global conditioning signal, not a per-camera correction.</p>
 
   <h3>Collapsed history shifts the policy to proprioception</h3>
-  <p>After about 50k steps the history signal collapses: the C-tokens give the same output for every sample in a task, with a very high magnitude that zeros out the attention and increases the policy's dependence on proprioception.</p>
+  <p>After about 50k steps the history signal collapses: the C-tokens give the same output for every sample in a task, with a very high magnitude that zeros out the attention and increases the policy's dependence on proprioception. Changing where LayerNorm is applied keeps the C-tokens from collapsing, and a probe can then read the camera group from them more accurately (0.20 to 0.36), but success at 60/60 does not improve.</p>
   <!-- TODO: figure for the C-token collapse -->
 
   <h3>Proprioception drives the recovery</h3>
@@ -166,6 +174,17 @@
     <li>The robustness gain is real, but it comes from the inductive bias of the architecture.</li>
     <li><i>δM</i> is not a per-camera correction. It barely changes under camera error, and the history module acts as a global conditioning signal.</li>
     <li>The history signal collapses to a high-magnitude output that zeros out the attention, so the policy relies on proprioception for most of the recovery.</li>
+  </ul>
+</section>
+
+<section id="limitations">
+  <h2>Limitations and Next Steps</h2>
+  <p>The robustness we measure depends on the action space. With keypose actions, the robot's own state is enough to reach the next waypoint even when the cameras are wrong. A policy that predicts dense motion from the same state does not get this for free: at 50/50 the keypose Base policy reaches 57% success and the dense one 7%.</p>
+  <p>So the next step is to remove the shortcut instead of rewarding it. Directions we are considering:</p>
+  <ul>
+    <li>State-free or gripper-relative action spaces, so the policy cannot fall back on absolute proprioception.</li>
+    <li>Supervising <i>δM</i> with the camera error that we inject during training, which we know exactly.</li>
+    <li>Estimating the external camera poses from the calibrated wrist cameras with a geometry model such as π³ [6] or VGGT [10], then refining.</li>
   </ul>
 </section>
 
@@ -205,9 +224,16 @@
   </ul>
 </section>
 
+<section id="related">
+  <h2>Related Work</h2>
+  <p><b>World-frame 3D policies.</b> 3D Diffuser Actor [11] and 3D FlowMatch Actor [1] lift multi-camera RGB-D into a world-frame point cloud and attend over it with 3D relative position encodings, with the noisy action living in the same 3D space as the scene. This grounding is a large part of why they do well on bimanual benchmarks such as PerAct2 [15]. It is also why a per-camera extrinsic error hurts them: the relative position term reads one camera's shift as real geometry.</p>
+  <p><b>Avoiding calibration.</b> One way around the problem is to never use extrinsics. iDP3 [12] and RISE [13] keep the point cloud in the camera frame, SpatialVLA [14] back-projects image patches to camera-frame 3D positions, and CamVLA [3] predicts camera-frame actions together with a hand-eye transform. These methods use a single camera or treat cameras independently, so they give up the shared world frame that lets a bimanual policy fuse several views.</p>
+  <p><b>Viewpoint robustness.</b> A larger body of work makes policies robust to where the camera is, through novel-view synthesis and pose augmentation (VISTA [4], GenSplat [5]) or by conditioning the policy on camera pose [2]. In most of this work the camera moves and the policy is given the correct new extrinsics, or none at all. Miscalibration is a different problem: the camera stays where it is and the extrinsics given to the policy are wrong. We study that case directly, on a multi-camera world-frame policy, at errors up to 60° and 60&nbsp;cm.</p>
+  <p><b>Proprioception.</b> Zhao et al. [7] question whether visuomotor policies need proprioceptive state at all. Our analysis is a case where reliance on it explains most of an apparent robustness gain.</p>
+</section>
+
 <section id="references">
   <h2>References</h2>
-  <!-- TODO: related-work discussion from the report goes above this list -->
   <ol class="refs">
     <li>Gkanatsios et al. 3D FlowMatch Actor. <a href="https://arxiv.org/abs/2508.11002">arXiv:2508.11002</a>.</li>
     <li>Jiang et al. Do You Know Where Your Camera Is? <a href="https://arxiv.org/abs/2510.02268">arXiv:2510.02268</a>.</li>
@@ -219,6 +245,11 @@
     <li>Wang et al. PALM. <a href="https://arxiv.org/abs/2601.19514">arXiv:2601.19514</a>.</li>
     <li>Kim et al. Giving Robots a Hand. <a href="https://arxiv.org/abs/2307.05959">arXiv:2307.05959</a>.</li>
     <li>Wang et al. VGGT. CVPR 2025.</li>
+    <li>Ke et al. 3D Diffuser Actor. <a href="https://arxiv.org/abs/2402.10885">arXiv:2402.10885</a>.</li>
+    <li>Ze et al. Generalizable Humanoid Manipulation with 3D Diffusion Policies (iDP3). <a href="https://arxiv.org/abs/2410.10803">arXiv:2410.10803</a>.</li>
+    <li>Wang et al. RISE: 3D Perception Makes Real-World Robot Imitation Simple and Effective. <a href="https://arxiv.org/abs/2404.12281">arXiv:2404.12281</a>.</li>
+    <li>Qu et al. SpatialVLA. <a href="https://arxiv.org/abs/2501.15830">arXiv:2501.15830</a>.</li>
+    <li>Grotz et al. PerAct2: Benchmarking and Learning for Robotic Bimanual Manipulation Tasks. <a href="https://arxiv.org/abs/2407.00278">arXiv:2407.00278</a>.</li>
   </ol>
 </section>
 
