@@ -12,7 +12,8 @@ index.html              all page content, one section per nav item
 assets/css/style.css    styles
 assets/js/main.js       renders the equations
 assets/img/             figures (currently cropped from the poster at 200 dpi)
-assets/docs/            PDFs (poster, later: report and slides)
+assets/docs/            poster and slides
+assets/videos/          capstone video and its poster frame
 .nojekyll               tells GitHub Pages to serve files as-is
 ```
 
@@ -34,25 +35,6 @@ python3 -m http.server 8000
 3. On GitHub: Settings → Pages → Source: "Deploy from a branch", branch `main`, folder `/ (root)`.
 4. The site appears at `https://<user>.github.io/3d-vla-miscalibration/`.
 
-## Still to fill in
+## WordPress
 
-Search `index.html` for `TODO`. Sections with nothing in them yet are commented out rather than shown empty:
-
-- Title links: report, code, video
-- Analysis: figure for the C-token collapse
-- Videos section
-- Team: team name, photos (`assets/img/team/`), bios with background, expertise, responsibilities
-- Documents: final report, final and midterm presentations
-- Rollout clips and the original figure PNGs (the figures here are crops of the poster PDF)
-
-## Capstone requirements checklist
-
-| Requirement (Project Website Guidelines, §III)   | Section                              | Status  |
-|--------------------------------------------------|--------------------------------------|---------|
-| Project summary with problem image               | Abstract, Motivation                 | done    |
-| Technical report: related work                   | Related Work, References             | done    |
-| Technical report: methods and experiments        | Method, Experiments, Analysis        | done (poster level) |
-| Media: videos                                    | Videos (commented out)               | to do   |
-| Media: images                                    | figures throughout                   | done    |
-| Team page: name, photo, bio per member           | Team                                 | names only |
-| Documents: presentations, reports                | Documents                            | poster only |
+`python3 tools/wp_export.py` writes `wordpress_export/`: one HTML file per page of the MSCV capstone site, the files to upload to its media library, and a README with the steps.

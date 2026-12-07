@@ -25,11 +25,8 @@
 
   <p class="links">
     <a class="button" href="assets/docs/poster.pdf">Poster</a>
-    <!-- TODO: uncomment as these become available
-    <a class="button" href="assets/docs/report.pdf">Report</a>
-    <a class="button" href="https://github.com/USER/REPO">Code</a>
-    <a class="button" href="https://youtu.be/VIDEO_ID">Video</a>
-    -->
+    <a class="button" href="assets/docs/fall2026-presentation.pptx">Slides</a>
+    <a class="button" href="#media">Video</a>
   </p>
 
   <nav>
@@ -39,6 +36,7 @@
     <a href="#experiments">Experiments</a>
     <a href="#analysis">Analysis</a>
     <a href="#related">Related Work</a>
+    <a href="#media">Media</a>
     <a href="#team">Team</a>
     <a href="#documents">Documents</a>
   </nav>
@@ -152,7 +150,6 @@
 
   <h3>Collapsed history shifts the policy to proprioception</h3>
   <p>After about 50k steps the history signal collapses: the C-tokens give the same output for every sample in a task, with a very high magnitude that zeros out the attention and increases the policy's dependence on proprioception. Changing where LayerNorm is applied keeps the C-tokens from collapsing, and a probe can then read the camera group from them more accurately (0.20 to 0.36), but success at 60/60 does not improve.</p>
-  <!-- TODO: figure for the C-token collapse -->
 
   <h3>Proprioception drives the recovery</h3>
   <figure>
@@ -178,36 +175,60 @@
 </section>
 
 <section id="limitations">
-  <h2>Limitations and Next Steps</h2>
+  <h2>Limitations</h2>
   <p>The robustness we measure depends on the action space. With keypose actions, the robot's own state is enough to reach the next waypoint even when the cameras are wrong. A policy that predicts dense motion from the same state does not get this for free: at 50/50 the keypose Base policy reaches 57% success and the dense one 7%.</p>
-  <p>So the next step is to remove the shortcut instead of rewarding it. Directions we are considering:</p>
-  <ul>
-    <li>State-free or gripper-relative action spaces, so the policy cannot fall back on absolute proprioception.</li>
-    <li>Supervising <i>δM</i> with the camera error that we inject during training, which we know exactly.</li>
-    <li>Estimating the external camera poses from the calibrated wrist cameras with a geometry model such as π³ [6] or VGGT [10], then refining.</li>
-  </ul>
 </section>
 
-<!-- TODO: Videos section. Uncomment once there is something to embed.
-<section id="videos">
-  <h2>Videos</h2>
-  <div class="video"><iframe src="https://www.youtube.com/embed/VIDEO_ID" title="Project video" allowfullscreen></iframe></div>
+<section id="media">
+  <h2>Media</h2>
+  <h3>Project video</h3>
+  <p>The ten-minute capstone video: the problem, the method, the results and the analysis.</p>
+  <video controls preload="metadata" poster="assets/videos/capstone-video-poster.jpg" style="width:100%;max-width:960px;display:block;margin:0 auto 1.5rem">
+    <source src="assets/videos/capstone-video.mp4" type="video/mp4">
+  </video>
+
+  <h3>Rollouts under a 60° / 60 cm external-camera error</h3>
+  <p>Policy rollouts on an unseen camera viewpoint with both external cameras 60° and 60&nbsp;cm away from where the policy believes they are. Each strip shows, left to right, the left external, right external, left wrist and right wrist cameras, one frame per keypose step. The miscalibration moves the point cloud, not the pixels, so the images look normal to us but not to the policy.</p>
+  <figure>
+    <img src="assets/img/rollouts/push_box_base_fail.gif" alt="Push box rollout by the Base policy under 60 degree, 60 cm external-camera error. The box is not pushed onto the target.">
+    <figcaption>Push box, <i>Base</i>: fails.</figcaption>
+  </figure>
+  <figure>
+    <img src="assets/img/rollouts/push_box_history_deltam_success.gif" alt="Push box rollout by History + δM under the same error. The box is pushed onto the red target in two keypose steps.">
+    <figcaption>Push box, same seed and error, <i>History + δM</i>: succeeds in two keyposes.</figcaption>
+  </figure>
+  <figure>
+    <img src="assets/img/rollouts/handover_history_deltam_success.gif" alt="Handover item rollout by History + δM under 60 degree, 60 cm external-camera error. The item is handed from one arm to the other.">
+    <figcaption>Handover item, <i>History + δM</i>: succeeds.</figcaption>
+  </figure>
 </section>
--->
 
 <section id="team">
   <h2>Team</h2>
-  <!-- TODO: team name; photos go in assets/img/team/ (see the commented <img> lines); bios should cover background, expertise and project responsibilities -->
+  <p>Team F8, MSCV Capstone 2026, Robotics Institute, Carnegie Mellon University.</p>
   <div class="team">
     <div>
-      <!-- <img src="assets/img/team/harshil.jpg" alt="Harshil Bhatia"> -->
+      <img src="https://www.ri.cmu.edu/app/uploads/2025/08/harshilb-300x450.jpg" alt="Harshil Bhatia">
       <h3>Harshil Bhatia</h3>
       <p>M.S. in Computer Vision, Carnegie Mellon University.</p>
     </div>
     <div>
-      <!-- <img src="assets/img/team/luqman.jpg" alt="Luqman Zaceria"> -->
+      <img src="https://www.ri.cmu.edu/app/uploads/2025/08/lzaceria-300x450.jpg" alt="Luqman Zaceria">
       <h3>Luqman Zaceria</h3>
       <p>M.S. in Computer Vision, Carnegie Mellon University.</p>
+    </div>
+  </div>
+  <h3>Advisors</h3>
+  <div class="team">
+    <div>
+      <img src="https://www.ri.cmu.edu/app/uploads/2025/08/yuxuank-300x450.jpg" alt="Yuxuan Kuang">
+      <h3>Yuxuan Kuang</h3>
+      <p>Carnegie Mellon University.</p>
+    </div>
+    <div>
+      <img src="https://shubhtuls.github.io/img.jpg" alt="Shubham Tulsiani">
+      <h3>Shubham Tulsiani</h3>
+      <p>Robotics Institute, Carnegie Mellon University.</p>
     </div>
   </div>
 </section>
@@ -215,12 +236,12 @@
 <section id="documents">
   <h2>Documents</h2>
   <ul>
-    <li><a href="assets/docs/poster.pdf">Poster</a> (PDF, 36 × 48 in)</li>
-    <!-- TODO: add as available
-    <li><a href="assets/docs/report.pdf">Final report</a> (PDF)</li>
-    <li><a href="assets/docs/final-presentation.pdf">Final presentation</a> (PDF)</li>
-    <li><a href="assets/docs/midterm-presentation.pdf">Midterm presentation</a> (PDF)</li>
-    -->
+    <li><a href="assets/docs/poster.pdf">Poster, Fall 2026</a> (PDF, 36 × 48 in)</li>
+    <li><a href="assets/docs/fall2026-presentation.pptx">Final presentation, Fall 2026</a> (PPTX)</li>
+    <li><a href="assets/videos/capstone-video.mp4">Capstone video, Fall 2026</a> (MP4, 10 min)</li>
+    <li><a href="https://docs.google.com/presentation/d/14i2VcFqq1eZFxvTdmS9LNcfT38mVwLYgieiKLTg_ui0/edit?usp=sharing">Presentation, Spring 2026</a> (Google Slides)</li>
+    <li><a href="https://drive.google.com/file/d/1KTUr5hf6vZ6hJNkg0pAbEghpejNlGfLc/view?usp=sharing">Poster, Spring 2026</a> (Google Drive)</li>
+    <li><a href="https://drive.google.com/file/d/1_01U_RIQ77upDIlZRpX90UxDRnaCHJ-9/view?usp=sharing">Video, Spring 2026</a> (Google Drive)</li>
   </ul>
 </section>
 
