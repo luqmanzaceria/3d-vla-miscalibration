@@ -24,7 +24,11 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
-## Publish on GitHub Pages
+## Live
+
+https://luqmanzaceria.github.io/3d-vla-miscalibration/ (GitHub Pages from `main`, root). Push to `main` to update; the build takes about a minute.
+
+## Publish on GitHub Pages (how it was set up)
 
 1. Create an empty repository on GitHub (for example `3d-vla-miscalibration`).
 2. Push this folder:
